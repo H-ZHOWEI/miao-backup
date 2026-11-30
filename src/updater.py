@@ -112,14 +112,23 @@ class Downloader:
 
     def _candidate_urls(self):
         url = self.info.get("download_url", "")
-        out = [url + ("&" if "?" in url else "?") + "_t=" + str(int(time.time()))]
-        if "github.com" in url:
-            raw = url.replace("github.com", "raw.githubusercontent.com").replace("/releases/download/", "/")
-            out += [
-                "https://ghproxy.net/" + url,
-                "https://gh-proxy.com/" + url,
-                raw,
-            ]
+        out = []
+        # API 直链优先（无 raw CDN 缓存问题，支持 Range），再试镜像
+        if "api.github.com" in url:
+            out.append(url)
+            raw = url.replace("api.github.com/repos/", "raw.githubusercontent.com/").replace("/contents/", "/main/")
+            out.append(raw + "?_t=" + str(int(time.time())))
+            out.append("https://ghproxy.net/" + raw)
+            out.append("https://gh-proxy.com/" + raw)
+        else:
+            out.append(url + ("&" if "?" in url else "?") + "_t=" + str(int(time.time())))
+            if "github.com" in url:
+                raw = url.replace("github.com", "raw.githubusercontent.com").replace("/releases/download/", "/")
+                out += [
+                    "https://ghproxy.net/" + url,
+                    "https://gh-proxy.com/" + url,
+                    raw,
+                ]
         return out
 
     def _range_probe(self, url):
