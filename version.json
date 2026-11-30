@@ -1,9 +1,9 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "download_url": "https://api.github.com/repos/H-ZHOWEI/miao-backup/contents/dist/%E5%96%B5%E5%A4%87%E4%BB%BD%E7%AE%A1%E5%AE%B6.exe",
-  "notes": "首个版本：定时提醒备份、真正执行增量备份、真实历史记录（日期/时间/用时/文件数/数据量）、托盘常驻、图形界面查看、内置版本更新。",
-  "sha256": "cda22ff003cea8e7e032bf04159caa11ca0656a062b1cb5df00cd5b5315b7219",
-  "size": 31770221,
+  "notes": "新增「安全弹出备份盘」按钮：备份完成后可一键安全弹出冷备份盘（卸载卷/解除锁定/弹出介质），失败时兜底打开系统弹出窗口；挡住系统盘与网络路径，防止误弹。",
+  "sha256": "616c2cef032f39b04a31972f3526d3dbf2381defe4197760bd2f60483f1e9fd3",
+  "size": 31776480,
   "pub_date": "2026-11-30",
   "mandatory": false
 }

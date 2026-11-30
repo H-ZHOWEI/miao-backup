@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import config as cfgmod
+import eject as ejectmod
 import history as histmod
 import updater
 from backup import BackupEngine, friendly_bytes, friendly_duration, path_exists, norm_path
@@ -222,7 +223,15 @@ class App:
         ttk.Button(box, text="查看历史记录", command=lambda: self.nb.select(2)).pack(side="left", padx=10)
         ttk.Button(box, text="打开设置", command=lambda: self.nb.select(3)).pack(side="left")
 
-        ttk.Label(f, text="提示：冷备份盘平时拔下离线存放；要备份时插到台式机，再点上面的按钮。",
+        drive_box = ttk.LabelFrame(f, text="  冷备份盘  ", padding=16)
+        drive_box.pack(fill="x", pady=(12, 0))
+        self.eject_lbl_overview = ttk.Label(drive_box, text="目标盘符：未设置", style="Sub.TLabel")
+        self.eject_lbl_overview.pack(anchor="w")
+        self.eject_btn_overview = ttk.Button(
+            drive_box, text="安全弹出备份盘", command=self._eject_drive)
+        self.eject_btn_overview.pack(anchor="w", pady=(8, 0))
+
+        ttk.Label(f, text="备份完成后点「安全弹出备份盘」，看到提示后再拔盘；平时拔下离线存放。",
                   style="Sub.TLabel").pack(anchor="w", pady=(16, 0))
 
     def _build_run(self):
@@ -251,6 +260,8 @@ class App:
         self.start_btn.pack(side="left")
         self.cancel_btn = ttk.Button(btns, text="取消备份", command=self._cancel_backup, state="disabled")
         self.cancel_btn.pack(side="left", padx=10)
+        self.eject_btn_run = ttk.Button(btns, text="安全弹出备份盘", command=self._eject_drive)
+        self.eject_btn_run.pack(side="left", padx=10)
 
         logf = ttk.LabelFrame(f, text="  本次结果  ", padding=10)
         logf.pack(fill="both", expand=True)
@@ -364,6 +375,32 @@ class App:
         self._refresh_history()
         self.run_src.configure(text="源路径：%s" % (self.cfg.get("source_path") or "未设置"))
         self.run_dst.configure(text="目标路径：%s" % (self.cfg.get("target_path") or "未设置"))
+        self._refresh_eject_ui()
+
+    def _refresh_eject_ui(self):
+        """根据目标路径刷新弹出按钮的显示与可用状态。"""
+        dst = self.cfg.get("target_path", "")
+        drive = ejectmod.drive_from_path(dst)
+        if drive and not ejectmod.is_system_drive(drive):
+            label = "安全弹出备份盘（%s）" % drive
+            tip = "目标盘符：%s" % drive
+            enable = True
+        elif drive and ejectmod.is_system_drive(drive):
+            label = "安全弹出备份盘"
+            tip = "目标盘符：%s（系统盘，不可弹出）" % drive
+            enable = False
+        elif dst.startswith("\\\\"):
+            label = "安全弹出备份盘"
+            tip = "目标为网络路径，无需/无法弹出本地盘"
+            enable = False
+        else:
+            label = "安全弹出备份盘"
+            tip = "目标盘符：未设置本地盘符"
+            enable = False
+        state = "normal" if (enable and not self.running) else "disabled"
+        self.eject_btn_run.configure(text=label, state=state)
+        self.eject_btn_overview.configure(text=label, state=state)
+        self.eject_lbl_overview.configure(text=tip)
 
     def _refresh_settings_ui(self):
         c = self.cfg
@@ -479,6 +516,8 @@ class App:
         self.cancel_event.clear()
         self.start_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
+        self.eject_btn_run.configure(state="disabled")
+        self.eject_btn_overview.configure(state="disabled")
         self.progress.configure(value=0)
         self.prog_text.configure(text="准备中…")
         self.current_file.configure(text="")
@@ -499,6 +538,35 @@ class App:
             self.cancel_event.set()
             self.prog_text.configure(text="正在取消…")
 
+    def _eject_drive(self):
+        """安全弹出冷备份盘：静默弹出，失败时兜底打开系统窗口。"""
+        if self.running:
+            messagebox.showwarning(APP_NAME, "备份正在进行中，不能弹出备份盘。", parent=self.root)
+            return
+        dst = self.cfg.get("target_path", "")
+        drive = ejectmod.drive_from_path(dst)
+        if not drive:
+            messagebox.showwarning(
+                APP_NAME,
+                "目标路径不是本地盘符，无法弹出：\n%s\n\n"
+                "请把冷备份盘插到台式机，并在「设置 → 目标路径」里填它的盘符（如 E:\\冷备份）。" % (dst or "未设置"),
+                parent=self.root)
+            return
+        ok, msg = ejectmod.eject(drive)
+        if ok:
+            self._notify(APP_NAME, msg)
+            messagebox.showinfo(APP_NAME, msg, parent=self.root)
+        else:
+            if messagebox.askyesno(
+                    APP_NAME,
+                    "%s\n\n是否打开系统自带的「安全删除硬件」窗口，手动弹出？" % msg,
+                    parent=self.root):
+                if ejectmod.open_system_eject_dialog():
+                    self._notify(APP_NAME, "已打开系统弹出窗口，请手动选择备份盘弹出。")
+                else:
+                    messagebox.showerror(APP_NAME, "无法打开系统窗口，请到屏幕右下角托盘手动安全删除硬件。",
+                                         parent=self.root)
+
     def _on_progress(self, info):
         phase = info.get("phase", "")
         self.prog_text.configure(text="%s  ·  复制 %s / 跳过 %s / 失败 %s  ·  %s" % (
@@ -510,6 +578,7 @@ class App:
         self.running = False
         self.start_btn.configure(state="normal")
         self.cancel_btn.configure(state="disabled")
+        self._refresh_eject_ui()
         self.progress.configure(value=100)
         self.current_file.configure(text="")
         self.db.add(res)
@@ -600,6 +669,7 @@ class App:
                 menu = pystray.Menu(
                     pystray.MenuItem("显示主界面", lambda: self.q.put(("show", None)), default=True),
                     pystray.MenuItem("立即备份", lambda: self.q.put(("autorun", None))),
+                    pystray.MenuItem("安全弹出备份盘", lambda: self.q.put(("eject", None))),
                     pystray.Menu.SEPARATOR,
                     pystray.MenuItem("退出程序", lambda: self.q.put(("quit", None))),
                 )
@@ -630,6 +700,10 @@ class App:
                 elif kind == "show":
                     self.root.deiconify()
                     self.root.lift()
+                elif kind == "eject":
+                    self.root.deiconify()
+                    self.nb.select(0)
+                    self._eject_drive()
                 elif kind == "quit":
                     self._quit()
                 elif kind == "update_found":
