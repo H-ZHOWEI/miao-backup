@@ -1,0 +1,18 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# PyInstaller 构建中间产物
+build_src/
+*.pkg
+
+# 运行时生成的个人数据（备份历史、用户配置）
+*.db
+config.json
+*.log
+
+# 更新临时文件
+_miao_update_tmp*
+*_新版.exe
+*.bak
