@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as cfgmod
 import eject as ejectmod
 import history as histmod
+import single_instance
 import updater
 from backup import BackupEngine, friendly_bytes, friendly_duration, path_exists, norm_path
 from config import APP_NAME, VERSION, app_dir, load_config, save_config
@@ -820,7 +821,16 @@ class App:
 
     def _on_update_installed(self):
         if messagebox.askyesno(APP_NAME, "新版本已安装。是否立即重启？\n选「否」可稍后手动关闭再打开。"):
-            updater.restart_app()
+            updater.restart_app(on_before_exit=self._stop_tray_only)
+
+    def _stop_tray_only(self):
+        """重启前先停掉旧托盘图标，避免与新实例的托盘短暂重叠。"""
+        try:
+            if self.tray_icon:
+                self.tray_icon.stop()
+                self.tray_icon = None
+        except Exception:
+            pass
 
     # ---------- 窗口 ----------
     def _on_close(self):
@@ -840,6 +850,9 @@ class App:
 
 
 def main():
+    # 单实例检查必须在创建任何窗口/托盘之前，杜绝多开与重复托盘图标
+    if not single_instance.acquire():
+        return
     root = tk.Tk()
     app = App(root)
     root.mainloop()

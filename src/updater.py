@@ -14,9 +14,11 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import single_instance
+
 from config import app_dir, APP_NAME
 
-VERSION = "1.0.0"
+VERSION = "1.2.0"
 MIRRORS = [
     "{url}?_t={ts}",
     "https://ghproxy.net/{raw}",
@@ -265,15 +267,25 @@ def install_update(tmp_path):
         return False, str(e)
 
 
-def restart_app():
-    """PyInstaller 单文件重启必须清理环境变量，否则复用 _MEI 目录出错。"""
+def restart_app(on_before_exit=None):
+    """PyInstaller 单文件重启：清理环境变量 + 先释放单实例锁，避免新进程被当多开挡掉。
+
+    on_before_exit: 可选回调，用于让主界面先停掉托盘图标再退出。
+    """
     exe = sys.executable
     env = dict(os.environ)
     for k in ["_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE"]:
         env.pop(k, None)
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    # 关键：先释放单实例锁，否则新进程会因互斥体已存在而把自己关掉
+    single_instance.release()
     try:
         subprocess.Popen([exe], env=env, cwd=app_dir())
     except Exception:
         return
+    if on_before_exit:
+        try:
+            on_before_exit()
+        except Exception:
+            pass
     threading.Timer(3.0, lambda: os._exit(0)).start()

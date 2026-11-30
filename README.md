@@ -6,6 +6,7 @@
 - 真正把 NAS 里的照片复制到台式机的备份盘（增量）
 - 真实历史记录：日期、时间、用时、复制/跳过/失败文件数、数据量
 - 一键「安全弹出备份盘」（冷备份拔盘更稳妥）
+- 单实例：永远只开一个、只有一个托盘图标
 - 托盘常驻、图形界面查看、内置版本更新
 
 ## 文件说明
@@ -13,7 +14,7 @@
 - `dist/喵备份管家.exe`：可直接双击运行的程序（单文件，约 30MB）
 - `操作指引.md`：面向新手的完整使用说明
 - `version.json`：版本更新清单
-- `src/`：Python 源码（config / history / backup / eject / updater / main）
+- `src/`：Python 源码（config / history / backup / eject / single_instance / updater / main）
 
 ## 快速开始
 
