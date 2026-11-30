@@ -2,8 +2,8 @@
   "version": "1.0.0",
   "download_url": "https://raw.githubusercontent.com/H-ZHOWEI/miao-backup/main/dist/%E5%96%B5%E5%A4%87%E4%BB%BD%E7%AE%A1%E5%AE%B6.exe",
   "notes": "首个版本：定时提醒备份、真正执行增量备份、真实历史记录（日期/时间/用时/文件数/数据量）、托盘常驻、图形界面查看、内置版本更新。",
-  "sha256": "bad17c335593ba0dd23711b4cf68ea19dbd70c759c7cdabebf6eb307517fd3c9",
-  "size": 31771389,
+  "sha256": "1d410b30586efdad9e0a3a183a051b919254ce1b63858ff42795339232c8598a",
+  "size": 31770103,
   "pub_date": "2026-11-30",
   "mandatory": false
 }

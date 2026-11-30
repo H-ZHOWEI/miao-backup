@@ -8,7 +8,7 @@ APP_NAME = "喵备份管家"
 VERSION = "1.0.0"
 
 # 更新清单模板：发布到 GitHub 后，把 raw 地址填进 update.manifest_urls
-UPDATE_REPO = ""  # 例如 "H-ZHOWEI/miao-beifen"
+UPDATE_REPO = "H-ZHOWEI/miao-backup"
 
 
 def app_dir():
