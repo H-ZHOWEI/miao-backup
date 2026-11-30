@@ -71,7 +71,10 @@ def load_config():
         except Exception:
             pass
     if UPDATE_REPO and not cfg["update"]["manifest_urls"]:
+        # API 直链优先：raw.githubusercontent.com 边缘节点会缓存旧清单，
+        # 导致新版本发布后长时间读不到；API 接口始终返回仓库最新内容。
         cfg["update"]["manifest_urls"] = [
+            "https://api.github.com/repos/%s/contents/version.json" % UPDATE_REPO,
             "https://raw.githubusercontent.com/%s/main/version.json" % UPDATE_REPO,
         ]
     return cfg
