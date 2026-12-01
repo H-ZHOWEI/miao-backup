@@ -7,6 +7,7 @@
 - 真实历史记录：日期、时间、用时、复制/跳过/失败文件数、数据量
 - 一键「安全弹出备份盘」（冷备份拔盘更稳妥）
 - 单实例：永远只开一个、只有一个托盘图标
+- 开机自启动：设置页勾选即生效（当前用户注册表，无需管理员权限），启动时自动校对路径
 - 托盘常驻、图形界面查看、内置版本更新
 
 ## 文件说明
@@ -14,7 +15,7 @@
 - `dist/喵备份管家.exe`：可直接双击运行的程序（单文件，约 30MB）
 - `操作指引.md`：面向新手的完整使用说明
 - `version.json`：版本更新清单
-- `src/`：Python 源码（config / history / backup / eject / single_instance / updater / main）
+- `src/`：Python 源码（config / history / backup / eject / autostart / single_instance / updater / main）
 
 ## 快速开始
 

@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config as cfgmod
 import eject as ejectmod
 import history as histmod
+import autostart
 import single_instance
 import updater
 from backup import BackupEngine, friendly_bytes, friendly_duration, path_exists, norm_path
@@ -135,6 +136,12 @@ class App:
         self.update_info = None
         self.hit_source = None
         self.snooze_until = None
+
+        # 启动时把注册表自启动项与配置对齐（exe 被移动/改名后路径自动修复）
+        try:
+            autostart.sync(bool(self.cfg.get("auto_start", False)))
+        except Exception:
+            pass
 
         root.title("%s  v%s" % (APP_NAME, VERSION))
         root.geometry("980x680")
@@ -349,12 +356,14 @@ class App:
         self.del_extra = tk.BooleanVar()
         self.auto_run = tk.BooleanVar()
         self.hide_close = tk.BooleanVar()
+        self.auto_start = tk.BooleanVar()
         ttk.Label(o, text="比对方式").grid(row=0, column=0, sticky="w")
         ttk.Combobox(o, textvariable=self.cmp_mode, values=["mtime_size", "size", "always"],
                      state="readonly", width=14).grid(row=0, column=1, sticky="w", padx=8)
         ttk.Checkbutton(o, text="删除目标中源已不存在的文件（谨慎开启）", variable=self.del_extra).grid(row=1, column=0, columnspan=3, sticky="w", pady=4)
         ttk.Checkbutton(o, text="到期时自动开始备份（不勾则只提醒）", variable=self.auto_run).grid(row=2, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(o, text="关闭窗口时最小化到托盘（推荐常驻）", variable=self.hide_close).grid(row=3, column=0, columnspan=3, sticky="w")
+        ttk.Checkbutton(o, text="开机自动启动（勾选并保存后生效，启动后在托盘后台运行）", variable=self.auto_start).grid(row=4, column=0, columnspan=3, sticky="w")
 
         u = titled("更新设置（发布到 GitHub 后填写 version.json 地址）")
         self.upd_enabled = tk.BooleanVar()
@@ -422,6 +431,7 @@ class App:
         self.del_extra.set(bool(c.get("delete_extra", False)))
         self.auto_run.set(bool(c.get("auto_run_on_due", False)))
         self.hide_close.set(bool(c.get("hide_on_close", True)))
+        self.auto_start.set(bool(c.get("auto_start", False)))
         u = c.get("update", {})
         self.upd_enabled.set(bool(u.get("enabled", True)))
         self.upd_check.set(bool(u.get("check_on_start", True)))
@@ -487,6 +497,10 @@ class App:
         c["delete_extra"] = self.del_extra.get()
         c["auto_run_on_due"] = self.auto_run.get()
         c["hide_on_close"] = self.hide_close.get()
+        c["auto_start"] = self.auto_start.get()
+        ok, err = autostart.sync(c["auto_start"])  # 勾选保存后立即写注册表
+        if not ok:
+            messagebox.showwarning(APP_NAME, "开机自启动设置失败：\n%s" % err, parent=self.root)
         urls = [x.strip() for x in self.upd_urls.get("1.0", "end").splitlines() if x.strip()]
         c["update"]["enabled"] = self.upd_enabled.get()
         c["update"]["check_on_start"] = self.upd_check.get()

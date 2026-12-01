@@ -18,7 +18,7 @@ import single_instance
 
 from config import app_dir, APP_NAME
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 MIRRORS = [
     "{url}?_t={ts}",
     "https://ghproxy.net/{raw}",

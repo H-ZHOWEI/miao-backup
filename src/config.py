@@ -5,7 +5,7 @@ import os
 import sys
 
 APP_NAME = "喵备份管家"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 # 更新清单模板：发布到 GitHub 后，把 raw 地址填进 update.manifest_urls
 UPDATE_REPO = "H-ZHOWEI/miao-backup"
@@ -40,6 +40,7 @@ DEFAULT_CONFIG = {
     "delete_extra": False,
     "exclude_dirs": ["$RECYCLE.BIN", "System Volume Information", "@eaDir", ".git"],
     "auto_run_on_due": False,
+    "auto_start": False,   # 开机自启动（写当前用户注册表 Run 键）
     "hide_on_close": True,
     "history_retention_days": 365,
     "update": {
