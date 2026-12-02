@@ -18,7 +18,7 @@ import single_instance
 
 from config import app_dir, APP_NAME
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 MIRRORS = [
     "{url}?_t={ts}",
     "https://ghproxy.net/{raw}",
@@ -50,6 +50,23 @@ def compare_version(a, b):
     ta += (0,) * (n - len(ta))
     tb += (0,) * (n - len(tb))
     return (ta > tb) - (ta < tb)
+
+
+def friendly_error(e):
+    """把底层英文异常翻译成用户能看懂的中文原因。"""
+    s = str(e)
+    low = s.lower()
+    if "timed out" in low or "timeout" in low:
+        return "网络连接超时，可能网络较慢或 GitHub 暂时不通。"
+    if "部分分段" in s or "segment" in low:
+        return "下载中断，已自动重试仍失败，请检查网络后稍后再试。"
+    if "校验" in s or "sha" in low or "mz" in low or "大小" in s or "长度" in s:
+        return "下载到的文件校验未通过，可能拿到了缓存中的旧版本，请稍后重试。"
+    if "refused" in low or "unreachable" in low or "connection" in low or "network" in low:
+        return "无法连接下载服务器，请检查网络或稍后再试。"
+    if "rate limit" in low or "403" in s or "429" in s:
+        return "下载服务器访问过于频繁，请稍等几分钟再试。"
+    return s or "未知错误"
 
 
 def _manifest_urls(cfg):
@@ -141,41 +158,92 @@ class Downloader:
         except Exception:
             return False
 
-    def _download_segment(self, url, start, end, idx, results):
-        tries = 0
-        while tries < 3 and not self.cancel.is_set():
-            tries += 1
-            try:
-                req = urllib.request.Request(
-                    url, headers=dict(_ua(), Range="bytes=%d-%d" % (start, end))
-                )
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    data = r.read()
-                if len(data) != end - start + 1:
-                    raise IOError("分段长度不符")
-                with open(self.tmp_path + ".part%d" % idx, "wb") as f:
-                    f.write(data)
-                results[idx] = True
-                self.progress_cb(None, "分段 %d 完成" % (idx + 1))
-                return
-            except Exception as e:
-                self.log_cb("分段 %d 第 %d 次失败：%s" % (idx + 1, tries, e))
-                time.sleep(1)
+    def _download_segment(self, urls, start, end, idx, results):
+        """下载单个分段：逐个镜像轮换，每个镜像重试 2 次，任一成功即返回。"""
+        per_url_tries = 2
+        for url in urls:
+            if self.cancel.is_set():
+                break
+            for t in range(1, per_url_tries + 1):
+                try:
+                    req = urllib.request.Request(
+                        url, headers=dict(_ua(), Range="bytes=%d-%d" % (start, end))
+                    )
+                    with urllib.request.urlopen(req, timeout=45) as r:
+                        data = r.read()
+                    if len(data) != end - start + 1:
+                        raise IOError("分段长度不符")
+                    with open(self.tmp_path + ".part%d" % idx, "wb") as f:
+                        f.write(data)
+                    results[idx] = True
+                    self.progress_cb(None, "分段 %d 完成" % (idx + 1))
+                    return
+                except Exception as e:
+                    host = url.split("/")[2] if "//" in url else url
+                    self.log_cb("分段 %d 在 %s 第 %d 次失败：%s" % (idx + 1, host, t, e))
+                    time.sleep(0.6)
         results[idx] = False
 
+    def _verify(self, size):
+        """三重校验：MZ 头 → 大小 → SHA256。返回 (是否通过, 中文原因)。"""
+        try:
+            with open(self.tmp_path, "rb") as f:
+                if f.read(2) != b"MZ":
+                    return False, "下载文件不是有效的 Windows 程序"
+            actual = os.path.getsize(self.tmp_path)
+            if size and actual != size:
+                return False, "文件大小不符（期望 %d，实际 %d）" % (size, actual)
+            expect_sha = (self.info.get("sha256") or "").strip().lower()
+            if expect_sha:
+                h = hashlib.sha256()
+                with open(self.tmp_path, "rb") as f:
+                    for block in iter(lambda: f.read(1 << 20), b""):
+                        h.update(block)
+                if h.hexdigest().lower() != expect_sha:
+                    return False, "校验码不符（可能取到了缓存中的旧版本）"
+            return True, ""
+        except Exception as e:
+            return False, "校验时读取文件失败：%s" % e
+
+    def _download_whole(self, urls, size):
+        """单线程逐个镜像完整下载，每个镜像下载后立即校验，通过才返回。"""
+        last = "所有镜像均失败"
+        for u in urls:
+            if self.cancel.is_set():
+                break
+            host = u.split("/")[2] if "//" in u else u
+            try:
+                self.log_cb("正在从 %s 完整下载…" % host)
+                req = urllib.request.Request(u, headers=_ua())
+                with urllib.request.urlopen(req, timeout=150) as r:
+                    data = r.read()
+                if not data:
+                    raise IOError("服务器返回空内容")
+                with open(self.tmp_path, "wb") as f:
+                    f.write(data)
+                ok, err = self._verify(size)
+                if ok:
+                    return True
+                last = "%s：%s" % (host, err)
+                self.log_cb("镜像 %s 校验未通过，换下一个" % host)
+            except Exception as e:
+                last = "%s：%s" % (host, e)
+                self.log_cb("镜像 %s 下载失败：%s" % (host, e))
+            time.sleep(0.5)
+        self.last_error = last
+        return False
+
     def download(self):
+        """分段并发优先；任一分段失败或校验不过，自动降级单线程逐镜像下载。"""
         size = int(self.info.get("size") or 0)
         urls = self._candidate_urls()
-        base = ""
-        for u in urls:
-            if self._range_probe(u):
-                base = u
-                break
-        if not base:
-            base = urls[0]
+        if not urls:
+            raise IOError("清单里没有下载地址")
 
-        segs = 5
-        if size > 0 and self._range_probe(base):
+        # 探测哪些镜像支持分段（Range）
+        ranged = [u for u in urls if self._range_probe(u)]
+        if size > 0 and ranged:
+            segs = 5
             chunk = size // segs
             ranges = []
             for i in range(segs):
@@ -184,50 +252,34 @@ class Downloader:
                 ranges.append((s, e))
             results = [False] * segs
             with ThreadPoolExecutor(max_workers=segs) as ex:
-                futs = [ex.submit(self._download_segment, base, s, e, i, results)
+                futs = [ex.submit(self._download_segment, ranged, s, e, i, results)
                         for i, (s, e) in enumerate(ranges)]
                 for f in as_completed(futs):
                     f.result()
-            if not all(results):
-                raise IOError("部分分段下载失败")
-            with open(self.tmp_path, "wb") as out:
-                for i in range(segs):
-                    with open(self.tmp_path + ".part%d" % i, "rb") as pf:
-                        out.write(pf.read())
-                    try:
-                        os.remove(self.tmp_path + ".part%d" % i)
-                    except Exception:
-                        pass
-        else:
-            self.log_cb("服务器不支持分段，改用单线程下载")
-            data = b""
-            for u in urls:
+            if all(results):
                 try:
-                    data = _get(u, timeout=120)
-                    break
+                    with open(self.tmp_path, "wb") as out:
+                        for i in range(segs):
+                            with open(self.tmp_path + ".part%d" % i, "rb") as pf:
+                                out.write(pf.read())
                 except Exception as e:
-                    self.log_cb("下载失败，切换镜像：%s" % e)
-            if not data:
-                raise IOError("所有镜像下载失败")
-            with open(self.tmp_path, "wb") as f:
-                f.write(data)
+                    self.log_cb("分段拼接失败：%s" % e)
+                else:
+                    ok, err = self._verify(size)
+                    if ok:
+                        return self.tmp_path
+                    self.log_cb("分段结果校验未通过（%s），改用单线程重下" % err)
+            else:
+                self.log_cb("部分分段下载失败，改用单线程重试")
+        else:
+            self.log_cb("镜像不支持分段，改用单线程下载")
 
-        # 三重校验
-        with open(self.tmp_path, "rb") as f:
-            head = f.read(2)
-        if head != b"MZ":
-            raise IOError("下载文件不是有效的 Windows 程序")
-        actual = os.path.getsize(self.tmp_path)
-        if size and actual != size:
-            raise IOError("文件大小不符：期望 %d，实际 %d" % (size, actual))
-        expect_sha = (self.info.get("sha256") or "").strip().lower()
-        if expect_sha:
-            h = hashlib.sha256()
-            with open(self.tmp_path, "rb") as f:
-                for block in iter(lambda: f.read(1 << 20), b""):
-                    h.update(block)
-            if h.hexdigest().lower() != expect_sha:
-                raise IOError("SHA256 校验失败")
+        # 降级：单线程逐个镜像完整下载（每个都校验，取第一个通过的）
+        self.cleanup()
+        if self.cancel.is_set():
+            raise IOError("已取消下载")
+        if not self._download_whole(urls, size):
+            raise IOError(getattr(self, "last_error", "所有下载方式均失败，请检查网络后重试"))
         return self.tmp_path
 
     def cleanup(self):

@@ -727,6 +727,8 @@ class App:
                     self._on_update_installed()
                 elif kind == "update_log":
                     self._set_result(str(payload))
+                elif kind == "update_fail":
+                    self._show_update_fail(payload)
         except queue.Empty:
             pass
         self.root.after(250, self._poll_queue)
@@ -827,11 +829,21 @@ class App:
                 else:
                     messagebox.showerror(APP_NAME, "更新失败：%s\n程序仍可继续使用。" % msg, parent=self.root)
             except Exception as e:
-                messagebox.showerror(APP_NAME, "更新失败：%s\n程序仍可继续使用。" % e, parent=self.root)
+                reason = updater.friendly_error(e)
+                self.q.put(("update_fail", reason))
             finally:
                 d.cleanup()
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _show_update_fail(self, reason):
+        """非模态显示更新失败原因，带重试按钮，不打断使用。"""
+        self.banner_lbl.configure(text="更新失败：%s 程序仍可正常使用。" % reason)
+        for w in self.banner_btns.winfo_children():
+            w.destroy()
+        ttk.Button(self.banner_btns, text="重试更新", command=self._do_update).pack(side="left", padx=4)
+        ttk.Button(self.banner_btns, text="关闭", command=self.banner.pack_forget).pack(side="left", padx=4)
+        self.banner.pack(fill="x", after=self.root.winfo_children()[0])
 
     def _on_update_installed(self):
         if messagebox.askyesno(APP_NAME, "新版本已安装。是否立即重启？\n选「否」可稍后手动关闭再打开。"):

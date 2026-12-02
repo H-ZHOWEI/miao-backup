@@ -5,7 +5,7 @@ import os
 import sys
 
 APP_NAME = "喵备份管家"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # 更新清单模板：发布到 GitHub 后，把 raw 地址填进 update.manifest_urls
 UPDATE_REPO = "H-ZHOWEI/miao-backup"
