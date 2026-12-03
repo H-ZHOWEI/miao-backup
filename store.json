@@ -1,0 +1,20 @@
+{
+  "name": "喵备份管家",
+  "description": "照片备份提醒与记录工具，提醒你定期备份，并留下可追溯的备份记录。",
+  "version": "1.4.0",
+  "platforms": [
+    "pc"
+  ],
+  "category": "系统工具",
+  "icon": "💾",
+  "color": "#00A985",
+  "tags": [
+    "备份",
+    "照片",
+    "提醒"
+  ],
+  "homepage": "https://github.com/H-ZHOWEI/miao-backup",
+  "fallback": {
+    "pc": "dist/喵备份管家.exe"
+  }
+}
